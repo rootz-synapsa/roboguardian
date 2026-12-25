@@ -1,95 +1,103 @@
 # RoboGuardian
 
-> **Governed execution is more resilient than open-loop execution when the world changes.**
+**A Runtime AI Governance Layer for Robotics — Not a Robot Controller.**
 
-![RoboGuardian: governed execution under world change](presentation/images/slide-01.png)
+> RoboGuardian evaluates whether an AI- or script-proposed motion should be **authorized, replanned, or withheld** just before execution, based on the latest available observation.
 
-[🎥 Pitch Video (2:40)](presentation/roboguardian_pitch.mp4) | [📑 Slide Deck v2 (PDF)](presentation/RoboGuardian_Governed_Execution_Deck_v2.pdf) | [🖼️ Visual Deck v3 (PDF)](presentation/RoboGuardian_Governed_Execution_v3.pdf) | [🧪 Reproduce G6](#quick-start)
+Inspired by the temporal authority principles of **Synapsa Logical Time-Reflection**, RoboGuardian is designed to sit between the decision policy and the physical actuator, binding execution authorization to current evidence rather than stale assumptions. The present research prototype evaluates scripted pre-grasp commands in simulation; live AI integration and full temporal enforcement remain future work.
 
+---
 
-A reference implementation of a self-healing robotic control loop.
-Built on MuJoCo + OpenVINO in a **bimanual dual SO-101 simulation
-environment**; the current evidence chain exercises the left-arm
-pick-and-place task.
+## 📄 Research Status
 
-## The Claim — and what we do NOT claim
+- **Abstract submitted (25 December 2026):** *Governance at the Speed of Physics: Temporal Authorization and Observation-Bound Execution for Adaptive Robots* — **IS-PAIR 2027** ([symposium](https://is-pair.vistec.ac.th/2027/)). Acceptance pending.
+- **Author:** Apichai Chuensuang (ROOTZ) | Independent Researcher, Bangkok, Thailand
+- **Core focus:** Runtime AI Governance · Physical AI · Temporal Authorization · Observation-Bound Execution
 
-When the target object is moved mid-execution, an open-loop arm
-**fails 10/10** deterministic trials. The same arm with RoboGuardian
-governance **succeeds 10/10** under the identical disturbance.
+![Figure 1: Pre-grasp authorization and the stationary-plate result](docs/figure1.jpg)
 
-We do **not** claim governed execution is *faster*. Governance adds an
-observe/evaluate step (milliseconds), and our OpenVINO CPU inference
-measured **0.44x** of ONNX Runtime on this tiny model (no speedup
-claimed). The claim is **resilience under world change**, backed by
-controlled simulation evidence — not a formal proof.
+*Figure 1 from the submitted abstract. The dashed line marks the final three-dimensional error. The 13.2 cm vertical offset comes from a separate post hoc calculation. When no new grasp command is issued, the previous setpoint remains in effect.*
 
-## Killer demo (10 deterministic trials per arm)
+---
 
-Arm A (no disturbance): 10/10 success
-Arm B (disturbance, no recovery): 0/10 success
-Arm C (disturbance + RoboGuardian): 10/10 success
+## 🎯 Why RoboGuardian Exists
 
-![Head-to-head reliability: A=10/10, B=0/10, C=10/10 with zero stale actions](presentation/images/slide-06.png)
+Most robotics software focuses on **how to move** (motion planning, inverse kinematics, control policies). RoboGuardian addresses a different question:
 
-## ⚡ Intel OpenVINO in the Critical Path
+> **Should a proposed motion still be authorized just before execution?**
 
-* **Model:** Custom tiny CNN plate-displacement estimator (~146K params); mean position error ≈0.7 cm, worst 2.4 cm at workspace edge (G7).
-* **Inference engine:** Intel OpenVINO Runtime on CPU; benchmark vs ONNX Runtime in `results/g7_openvino.json`.
-* **Latency budget:** P50 < 2 ms on CPU (OpenVINO 1.2 ms vs ONNX Runtime 0.5 ms; OpenVINO = 0.44× of ONNX on this tiny model — no speedup claimed), keeping perception inside the control budget for pre-action state verification.
-* **Role:** Supplies the fresh observation that gates every action boundary; stale targets are never executed (Section 18).
+The submitted abstract reports a deterministic MuJoCo evaluation using a left SO-101 arm. The rule compares the observed and expected plate positions (displacement `d`):
 
-## Gates
+| Displacement | Governance decision |
+| --- | --- |
+| `d ≤ 1 cm` | Permit the nominal command |
+| `1 cm < d ≤ 15 cm` | Request a fresh observation and up to two inverse kinematics solves; issue only a converged revised command |
+| `d > 15 cm` | Withhold the new grasp command |
 
-| Gate | Scope | Status |
-|---|---|---|
-| G1 | Environment & Toolchain | ✅ PASS |
-| G2 | Kinematic Baseline | ✅ 10/10 |
-| G3 | Controlled Failure | ✅ 10/10 reproducible |
-| G4 | Detection | ✅ 100% / 0% FP |
-| G5 | Recovery | ✅ 100% / stale never executed |
-| G6 | A/B/C Reliability | ✅ A=10, B=0, C=10 |
-| G7 | Vision Perception | ✅ PASS w/ limits |
+Each policy was run once per offset from identical initial states. The nine primary cases included a stationary plate and 5 or 10 cm shifts in four directions (±X, ±Y). The metric was the 3D distance from the gripper site to the plate center after 120 steps, with a 3 cm tolerance.
 
-See [`results/FINAL_REPORT.md`](results/FINAL_REPORT.md) for full evidence
-and [`docs/`](docs/) for the submission pack.
+| Policy | Primary cases within tolerance |
+| --- | ---: |
+| Fixed command | 0/9 |
+| Single fresh solve | 9/9 |
+| RoboGuardian | 8/9 |
 
-## Quick Start
+Both replanning methods met the criterion in all eight shifted cases. **However, the governance rule failed on the stationary plate** (`d = 0 cm`): permitting the unvalidated nominal command left the gripper **13.4 cm** from the plate center. A separate post hoc forward kinematics check found a **13.2 cm** vertical offset at the nominal joint angles.
+
+In four additional 20 cm displacement cases (±X, ±Y), RoboGuardian withheld all four new grasp commands; a single fresh solve met the criterion for the two Y shifts. Withholding a command is not equivalent to a validated safe stop.
+
+**Core insight: _Enforcing a rule is not the same as establishing its adequacy._** Plate stability alone does not establish gripper readiness.
+
+These results are from the submitted abstract and measure proximity using simulator ground truth, not physical grasp success. The revised rule, held-out evaluation, live AI integration, observation-age validation, execution deadlines, continuous intervention and hardware safety have not been validated.
+
+---
+
+## 🧭 Next Steps & Roadmap
+
+- [ ] **Pre-execution FK check:** Extend displacement-only gating with forward kinematics validation (trigger replanning if predicted nominal gripper error exceeds 3 cm).
+- [ ] **Held-out evaluation:** Compare the original and revised governance rules across diverse arm and plate poses, measuring misses, commands withheld when a fresh solve meets the criterion, and solver calls.
+- [ ] **Full temporal enforcement:** Integrate live observation age, decision deadlines, and continuous runtime intervention beyond pre-grasp checks.
+- [ ] **Hardware validation:** Transition from MuJoCo ground truth to physical SO-101 testing and noisy sensor streams.
+
+---
+
+## 🔬 Public Repository Evidence & Reproducibility
+
+The earlier G1–G7 work in this repository is a separate controlled simulation evidence chain. Under a fixed +10 cm X-axis plate disturbance before grasp, with a kinematic carry model and deterministic repeats, the G6 results were:
+
+| Condition | Task success | Stale action executed |
+| --- | ---: | ---: |
+| A — No disturbance | 10/10 | N/A |
+| B — Disturbance, open-loop baseline | 0/10 | 10/10 |
+| C — Disturbance, governed recovery | 10/10 | 0/10 |
+
+These findings support resilience under the tested condition only. They are not statistical confidence intervals or a formal safety proof. G7 also reports OpenVINO CPU perception measurements; re-observation during recovery uses simulator ground truth. No inference speedup, end-to-end physical latency, or safety certification is claimed. The G6 task-success metric is distinct from the December abstract's pre-grasp proximity metric.
+
+- [Final report and scope of validity](results/FINAL_REPORT.md) · [G6 results](results/g6_reliability.json) · [G7 perception benchmark](results/g7_openvino.json)
+- [Reproducibility guide](docs/REPRODUCIBILITY.md) · [Evidence replay dashboard](demo/README.md)
+- [Pitch video (2:40)](presentation/roboguardian_pitch.mp4) · [Slide deck](presentation/RoboGuardian_Governed_Execution_Deck_v2.pdf) · [Visual deck](presentation/RoboGuardian_Governed_Execution_v3.pdf)
+
+### Quick Start (earlier G6 simulation)
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install mujoco numpy openvino onnxruntime torch --index-url https://download.pytorch.org/whl/cpu
+python -m venv .venv
+source .venv/bin/activate
+pip install mujoco numpy openvino onnxruntime torch --index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
 
-# Killer demo (A/B/C comparison)
 python experiments/run_g6_reliability.py \
   --trigger before_grasp --delta 0.10 0.0 0.0 --seed 42 --trials 10
-Architecture
+```
 
-Observe -> Evaluate -> Re-plan -> Execute
-   ^                                |
-   +------------ loop --------------+
+See the [reproducibility guide](docs/REPRODUCIBILITY.md) for the full evidence chain and setup. The G6 command reproduces the earlier experiment, not the submitted abstract's nine-case evaluation.
 
-Key guarantee (Section 18): the stale plan is never executed —
-enforced by construction in RecoveryController (the stale target is
-accepted only as a value to log), not by runtime check.
-Evidence & honesty notes
-All trials are deterministic (fixed seeds, noise_std=0): "10/10"
-expresses reproducibility, not a statistical confidence interval.
-Tested scope: single disturbance type (object_move, +0.10 m in X at
-before_grasp), single place target, kinematic carry grasping model.
-Vision (G7): ~0.7 cm mean position error, worst 2.4 cm at workspace
-edge; detection threshold raised 0.01 -> 0.03 m in vision mode.
-OpenVINO vs ONNX Runtime: 0.44x (slower) on this ~146K-param model.
-Reported as measured; absolute latency (<2 ms) is still within budget.
-Status
-✅ G1–G7 closed. Core thesis supported by controlled simulation
-evidence under the tested scenario. Submission pack in docs/.
+---
 
-## Submission Assets (G8)
+## 📬 Contact & Collaboration
 
-- Video (2:40 ≤ 5:00): [presentation/roboguardian_pitch.mp4](presentation/roboguardian_pitch.mp4)
-- Slide deck (PDF): [presentation/RoboGuardian_Governed_Execution_Deck_v2.pdf](presentation/RoboGuardian_Governed_Execution_Deck_v2.pdf)
-- Slide frames + ffmpeg manifest: [presentation/slides/](presentation/slides/) + [presentation/slides_config.txt](presentation/slides_config.txt)
+For research inquiries, pilot partnerships, or collaboration on Runtime AI Governance for Physical AI:
+
+- **Email:** [chuensuang116@gmail.com](mailto:chuensuang116@gmail.com)
+- **Ecosystem:** Part of the **Synapsa** execution governance infrastructure.
 
 ## License
 
