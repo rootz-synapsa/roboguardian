@@ -1,6 +1,6 @@
 # RoboGuardian
 
-**A Runtime AI Governance Layer for Robotics — Not a Robot Controller.**
+**A Runtime Governance Layer for AI-Enabled Robotics — Not a Robot Controller.**
 
 > RoboGuardian evaluates whether an AI- or script-proposed motion should be **authorized, replanned, or withheld** just before execution, based on the latest available observation.
 
@@ -77,18 +77,25 @@ These findings support resilience under the tested condition only. They are not 
 - [Reproducibility guide](docs/REPRODUCIBILITY.md) · [Evidence replay dashboard](demo/README.md)
 - [Pitch video (2:40)](presentation/roboguardian_pitch.mp4) · [Slide deck](presentation/RoboGuardian_Governed_Execution_Deck_v2.pdf) · [Visual deck](presentation/RoboGuardian_Governed_Execution_v3.pdf)
 
-### Quick Start (earlier G6 simulation)
+### Quick Start (G6 Simulation)
 
 ```bash
-python -m venv .venv
+git clone https://github.com/rootz-synapsa/roboguardian.git
+cd roboguardian
+
+python3 -m venv .venv
 source .venv/bin/activate
-pip install mujoco numpy openvino onnxruntime torch --index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 
 python experiments/run_g6_reliability.py \
   --trigger before_grasp --delta 0.10 0.0 0.0 --seed 42 --trials 10
 ```
 
-See the [reproducibility guide](docs/REPRODUCIBILITY.md) for the full evidence chain and setup. The G6 command reproduces the earlier experiment, not the submitted abstract's nine-case evaluation.
+For pinned dependencies and exact reproducibility, see the [Reproducibility Guide](docs/REPRODUCIBILITY.md) and `requirements-lock.txt`.
+
+This reproduces the earlier G6 simulation experiment, not the nine-case evaluation reported in the IS-PAIR 2027 abstract.
+
 
 ---
 
